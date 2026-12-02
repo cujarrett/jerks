@@ -14,10 +14,10 @@ import { Defenses } from './defenses'
 import { LiveSource } from './live-source'
 import { BORDERS_PATH, LAND_PATH, MAP_HEIGHT, MAP_WIDTH, project } from './us-map'
 
-// One 12-hour bucket per frame, so a sweep of the 30 days takes about four seconds.
-const FRAME_MS = 70
+// One 12-hour bucket per frame, so a sweep of the 30 days takes about two seconds.
+const FRAME_MS = 35
 // A ping's ring fades in about a second, then its element goes.
-const PING_FRAMES = 18
+const PING_FRAMES = 32
 // homelab-stats rebuilds its answer every five minutes.
 const REFRESH_MS = 5 * 60_000
 // The count holds back its last attacks and adds them one at a time, like a live feed.

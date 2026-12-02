@@ -81,7 +81,7 @@ describe('App', () => {
     const fixture = await mount()
     const el = fixture.nativeElement as HTMLElement
     const after = (frames: number) => {
-      vi.advanceTimersByTime(frames * 70)
+      vi.advanceTimersByTime(frames * 35)
       fixture.detectChanges()
       return {
         count: el.querySelector('.figures .main dd')?.textContent,
@@ -97,7 +97,7 @@ describe('App', () => {
     // It arrives, and its city flashes. The sweep does not start over.
     expect(after(1)).toEqual({ count: '12', dots: 2, day: 'Jul 1 to Jul 3', rings: 3 })
     // Nothing is owed now, so the map goes still once the last rings fade.
-    expect(after(20)).toEqual({ count: '12', dots: 2, day: 'Jul 1 to Jul 3', rings: 0 })
+    expect(after(40)).toEqual({ count: '12', dots: 2, day: 'Jul 1 to Jul 3', rings: 0 })
   })
 
   it('holds back the last attacks and adds them one at a time after the sweep', async () => {
@@ -109,7 +109,7 @@ describe('App', () => {
     const fixture = await mount()
     const el = fixture.nativeElement as HTMLElement
     const count = (frames: number) => {
-      vi.advanceTimersByTime(frames * 70)
+      vi.advanceTimersByTime(frames * 35)
       fixture.detectChanges()
       return el.querySelector('.figures .main dd')?.textContent
     }
@@ -193,13 +193,13 @@ describe('App', () => {
     for (let frame = 0; frame < 3; frame++) {
       const now = sums()
       expect(now.rows).toBe(now.reached)
-      vi.advanceTimersByTime(70)
+      vi.advanceTimersByTime(35)
     }
     // The sweep ends. The newest attack is Boston's, so Boston still waits for it.
     expect(sums()).toEqual({ reached: 7, rows: 7 })
     expect(boston()).toBe('8')
     // It arrives, and every number that counts it ticks together.
-    vi.advanceTimersByTime(70)
+    vi.advanceTimersByTime(35)
     expect(sums()).toEqual({ reached: 8, rows: 8 })
     expect(boston()).toBe('9')
   })
@@ -248,7 +248,7 @@ describe('App', () => {
       const now = read()
       expect(now.card).toBe(now.reached)
       expect(now.big).toBe(now.edge + now.reached)
-      vi.advanceTimersByTime(70)
+      vi.advanceTimersByTime(35)
     }
     // One request has no city, so it is the row for everywhere else.
     expect(read().last).toBe('Everywhere else')
