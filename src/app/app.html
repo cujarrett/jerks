@@ -18,6 +18,9 @@
             >
             in the last 30 days
           </dt>
+          @if (d?.rolling; as rolling) {
+            <app-daily [rolling]="rolling" />
+          }
         </div>
       </dl>
     </div>
@@ -35,6 +38,7 @@
               [attr.cx]="d.x"
               [attr.cy]="d.y"
               [attr.r]="d.r"
+              [style.animation-delay.ms]="d.delay"
               (pointerenter)="point(d.name, $event)"
               (pointerleave)="hovered.set(null)"
             />
@@ -80,7 +84,6 @@
         </div>
       }
 
-      <div class="scrubber" aria-hidden="true"><i [style.width.%]="progress()"></i></div>
       <div class="under">
         <app-live-source [updatedAt]="updatedAt()" [failed]="failed()" [details]="source" />
         <!-- The key to the rings on the map, with the other half of the big number. -->
@@ -156,7 +159,7 @@
       </li>
       <li>
         <b>Draw</b>
-        <p>This page plays the last 30 days, then adds each new attack as it lands.</p>
+        <p>This page draws the last 30 days, then adds each new attack as it lands.</p>
       </li>
     </ol>
   </section>

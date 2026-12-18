@@ -47,9 +47,9 @@ export interface Hit {
 }
 
 // The rings play slower than the map, so a reader can follow each dot.
-// TICK_MS: one batch of the map's flashes per tick, so the 30 days take 8 seconds.
+// TICK_MS: one batch of the map's flashes per tick.
 // SHOT_TICKS: a dot's flight takes 1 second in the CSS, then its element goes.
-// QUEUED_MAX: batches kept while the rings are out of view. The sweep is 60 of them.
+// QUEUED_MAX: batches kept while the rings are out of view.
 const TICK_MS = 133
 const SHOT_TICKS = 8
 const QUEUED_MAX = 300

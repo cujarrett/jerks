@@ -10,11 +10,12 @@ import {
 } from '@angular/core'
 import { DOCUMENT, DecimalPipe, isPlatformBrowser } from '@angular/common'
 import { AttackStats, Stats } from './stats'
+import { Daily } from './daily'
 import { Defenses } from './defenses'
 import { LiveSource } from './live-source'
 import { BORDERS_PATH, LAND_PATH, MAP_HEIGHT, MAP_WIDTH, project } from './us-map'
 
-// One 12-hour bucket per frame, so a sweep of the 30 days takes about two seconds.
+// One frame of the live feed.
 const FRAME_MS = 35
 // A ping's ring fades in about a second, then its element goes.
 const PING_FRAMES = 32
@@ -23,9 +24,16 @@ const REFRESH_MS = 5 * 60_000
 // The count holds back its last attacks and adds them one at a time, like a live feed.
 // Each one flashes its city, so the map moves only when the number does.
 // HELD_BACK: at most this many, and never more than a tenth of the total.
-// TRICKLE_MS: the average gap between two of them, so a hundred take about 75 seconds.
 const HELD_BACK = 100
-const TRICKLE_MS = 750
+// Scanners fire in bursts, so the feed does too.
+// BURST: the chance the next attack follows at once, from the same city when it has one queued.
+// QUICK_FRAMES: the gap inside a burst, about 100 to 280 ms.
+// QUIET_FRAMES: the average pause between bursts, about 3 seconds.
+const BURST = 0.6
+const QUICK_FRAMES = [3, 8]
+const QUIET_FRAMES = 86
+// Dots fade in one by one over this long when the page opens.
+const ENTRANCE_MS = 1600
 
 // Plain words for each kind of file homelab-stats sorts a request into.
 // Written in lower case. The list capitalises the first letter in CSS.
@@ -57,7 +65,7 @@ interface Ping {
 
 @Component({
   selector: 'app-root',
-  imports: [DecimalPipe, Defenses, LiveSource],
+  imports: [Daily, DecimalPipe, Defenses, LiveSource],
   templateUrl: './app.html',
   styleUrl: './app.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -70,9 +78,7 @@ export class App {
   protected readonly data = signal<AttackStats | null>(null)
   protected readonly failed = signal(false)
   protected readonly updatedAt = signal<number | null>(null)
-  // Buckets played so far. The sweep runs once, from 30 days ago to now, and stops.
-  protected readonly tick = signal(0)
-  // One flash and one ring per city, for each bucket of the sweep and then for each attack that arrives.
+  // One flash and one ring for each attack that arrives.
   protected readonly pings = signal<Ping[]>([])
 
   protected readonly viewBox = `0 0 ${MAP_WIDTH} ${MAP_HEIGHT}`
@@ -86,28 +92,16 @@ export class App {
 
   private readonly buckets = computed(() => this.data()?.timestamps.length ?? 0)
 
-  // Buckets on the map so far.
-  private readonly shown = computed(() => Math.min(this.tick(), this.buckets()))
+  // Every bucket is on the map from the start.
+  private readonly shown = this.buckets
 
-  // The bucket under the playhead, or -1 before the first frame. It rests on the newest one.
-  private readonly playhead = computed(() => this.shown() - 1)
-
-  // How far the playhead is through the 30 days, as a percentage.
-  protected readonly progress = computed(() => {
-    const n = this.buckets()
-    return n < 2 ? 0 : (Math.max(this.playhead(), 0) / (n - 1)) * 100
-  })
-
-  // The day under the playhead while the 30 days play. At rest, both ends of the range.
+  // Both ends of the 30 days.
   protected readonly day = computed(() => {
     const times = this.data()?.timestamps ?? []
-    const at = times[this.playhead()]
-    if (at === undefined) return ''
-    const date = (seconds: number, month: 'long' | 'short') =>
-      new Date(seconds * 1000).toLocaleDateString('en-US', { month, day: 'numeric' })
-    return this.shown() < times.length
-      ? date(at, 'long')
-      : `${date(times[0], 'short')} to ${date(at, 'short')}`
+    if (!times.length) return ''
+    const date = (seconds: number) =>
+      new Date(seconds * 1000).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+    return `${date(times[0])} to ${date(times[times.length - 1])}`
   })
 
   // Each place with its running total after every bucket.
@@ -157,6 +151,7 @@ export class App {
           x: p.x,
           y: p.y,
           r: p.radius(count),
+          delay: entrance(p.name),
           detail: `${count.toLocaleString('en-US')} ${what} · ${share < 1 ? 'under 1' : share}% of all · last on ${day}`,
         }
       })
@@ -181,7 +176,7 @@ export class App {
     this.hovered.set({ name, left: box.left + box.width / 2, top: box.top })
   }
 
-  // The five busiest cities, counting up with the first sweep.
+  // The five busiest cities.
   // A city's count holds back its own attacks still in the queue, so it ticks when its dot flashes.
   protected readonly worst = computed(() => {
     const f = this.shown()
@@ -217,26 +212,14 @@ export class App {
       }))
   })
 
-  // Attacks that reached the homelab, on the map so far. Null with no count from Cloudflare.
-  // total: the real count. now: what the page shows, which every number under the map is cut from.
-  // During the sweep, now follows the data: every city, and a share of the requests with no location.
-  // After it, now is the real count less the attacks still owed.
+  // Attacks that reached the homelab. Null with no count from Cloudflare.
+  // total: the real count. now: what the page shows, less the attacks still owed.
   private readonly reached = computed(() => {
     const d = this.data()
     const waf = d?.walls?.find((w) => w.wall === 'waf')?.count
     if (!d || !waf) return null
     const total = d.probes - waf
-    const settled = Math.max(0, total - this.held().rest)
-    const f = this.shown()
-    const n = this.buckets()
-    if (f >= n) return { total, now: settled }
-    const places = this.placed()
-    const cities = places.filter((p) => !p.edge)
-    const sumAt = (list: typeof places, i: number) => list.reduce((sum, p) => sum + p.upTo[i], 0)
-    // Requests with no place on the map. Some reached the homelab, in the share the totals leave over.
-    const lost = (i: number) => this.seriesUpTo()[i] - sumAt(places, i)
-    const share = lost(n) > 0 ? Math.min(1, Math.max(0, total - sumAt(cities, n)) / lost(n)) : 0
-    return { total, now: Math.min(sumAt(cities, f) + Math.round(lost(f) * share), settled) }
+    return { total, now: Math.max(0, total - this.held().rest) }
   })
 
   // The big number split by where each attack ended.
@@ -313,6 +296,9 @@ export class App {
   private nextId = 0
   // Counts every frame, so a ping knows when its second is up.
   private frame = 0
+  // Frames until the next attack arrives, and the city of the last one, for bursts.
+  private wait = 0
+  private lastCity = ''
   // The cities of the attacks still owed, in the order they will arrive.
   // Shorter than `owed` when some attacks had no location.
   private readonly queue = signal<Point[]>([])
@@ -324,11 +310,8 @@ export class App {
       if (!isPlatformBrowser(this.platformId)) return
       await this.load()
       const win = this.document.defaultView
-      if (win?.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-        // The whole range at once, with nothing moving.
-        this.tick.set(this.buckets())
-        return
-      }
+      // The real count at once, with nothing moving.
+      if (win?.matchMedia('(prefers-reduced-motion: reduce)').matches) return
       const total = this.data()?.probes ?? 0
       this.owed.set(Math.min(HELD_BACK, Math.floor(total / 10)))
       this.queue.set(this.newest(this.owed()))
@@ -338,43 +321,36 @@ export class App {
 
   private step() {
     // A hidden tab keeps its place, so nothing arrives while nobody is looking.
-    const n = this.buckets()
-    if (n === 0 || this.document.visibilityState !== 'visible') return
+    if (this.buckets() === 0 || this.document.visibilityState !== 'visible') return
     const now = ++this.frame
     const born: Ping[] = []
-    if (this.tick() < n) {
-      // The sweep. Every city that sent requests in this bucket flashes once.
-      const i = this.tick()
-      this.tick.set(i + 1)
-      for (const p of this.placed()) {
-        const requests = p.upTo[i + 1] - p.upTo[i]
-        if (requests <= 0) continue
-        const heat = Math.min(1, 0.5 + Math.log10(requests) / 6)
-        born.push({
-          id: this.nextId++,
-          x: p.x,
-          y: p.y,
-          r: p.radius(p.upTo[i + 1]),
-          edge: p.edge,
-          heat,
-          born: now,
-        })
-      }
-    } else {
-      // After the sweep. One attack arrives at a time, at uneven gaps, and only its city flashes.
-      if (this.owed() > 0 && Math.random() < FRAME_MS / TRICKLE_MS) {
-        this.owed.update((count) => count - 1)
-        const [at, ...later] = this.queue()
-        this.queue.set(later)
-        if (at) born.push({ id: this.nextId++, ...at, heat: 0.85, born: now })
-      }
-      // A page left open stays live.
-      if (Date.now() - this.fetched >= REFRESH_MS) this.load()
+    if (this.owed() > 0 && --this.wait <= 0) {
+      const at = this.arrive()
+      if (at) born.push({ id: this.nextId++, ...at, heat: 0.85, born: now })
     }
+    // A page left open stays live.
+    if (Date.now() - this.fetched >= REFRESH_MS) this.load()
     this.pings.update((live) => {
       const kept = live.filter((p) => now - p.born < PING_FRAMES)
       return born.length || kept.length !== live.length ? [...kept, ...born] : live
     })
+  }
+
+  // One attack lands. Inside a burst it comes from the last city when that city has one queued.
+  private arrive(): Point | undefined {
+    const burst = Math.random() < BURST
+    const [lo, hi] = QUICK_FRAMES
+    this.wait = burst
+      ? lo + Math.floor(Math.random() * (hi - lo + 1))
+      : Math.ceil(-Math.log(1 - Math.random()) * QUIET_FRAMES)
+    this.owed.update((count) => count - 1)
+    const queue = this.queue()
+    const same = burst ? queue.findIndex((p) => p.name === this.lastCity) : -1
+    const i = same >= 0 ? same : 0
+    const at = queue[i]
+    this.queue.set(queue.filter((_, k) => k !== i))
+    this.lastCity = at?.name ?? ''
+    return at
   }
 
   // Where the newest `count` attacks came from, oldest first.
@@ -439,6 +415,13 @@ interface Point {
   y: number
   r: number
   edge: boolean
+}
+
+// A steady delay per city, spread over the entrance, so the dots come in one by one.
+function entrance(name: string): number {
+  let hash = 0
+  for (const c of name) hash = (hash * 31 + c.charCodeAt(0)) >>> 0
+  return hash % ENTRANCE_MS
 }
 
 function shuffle<T>(items: T[]): T[] {

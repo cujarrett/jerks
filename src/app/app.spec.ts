@@ -73,10 +73,10 @@ describe('App', () => {
     )
   })
 
-  it('plays the dots in once, then moves the map only when the number moves', async () => {
+  it('opens on the 30 days, then moves the map only when the number moves', async () => {
     motion(false)
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
-    // Every frame may add a held-back attack, so the count is the same on every run.
+    // Every gap is the shortest, so the count is the same on every run.
     vi.spyOn(Math, 'random').mockReturnValue(0)
     const fixture = await mount()
     const el = fixture.nativeElement as HTMLElement
@@ -90,20 +90,18 @@ describe('App', () => {
         rings: el.querySelectorAll('circle.ring').length,
       }
     }
-    expect(after(0)).toEqual({ count: '0', dots: 0, day: '', rings: 0 })
-    expect(after(1)).toEqual({ count: '3', dots: 1, day: 'July 1', rings: 1 })
-    // One of the 12 is held back until the sweep is over.
-    expect(after(2)).toEqual({ count: '11', dots: 2, day: 'Jul 1 to Jul 3', rings: 2 })
-    // It arrives, and its city flashes. The sweep does not start over.
-    expect(after(1)).toEqual({ count: '12', dots: 2, day: 'Jul 1 to Jul 3', rings: 3 })
+    // Every dot is there from the start. One of the 12 is held back.
+    expect(after(0)).toEqual({ count: '11', dots: 2, day: 'Jul 1 to Jul 3', rings: 0 })
+    // It arrives, and only its city flashes.
+    expect(after(1)).toEqual({ count: '12', dots: 2, day: 'Jul 1 to Jul 3', rings: 1 })
     // Nothing is owed now, so the map goes still once the last rings fade.
     expect(after(40)).toEqual({ count: '12', dots: 2, day: 'Jul 1 to Jul 3', rings: 0 })
   })
 
-  it('holds back the last attacks and adds them one at a time after the sweep', async () => {
+  it('holds back the last attacks and adds them in quick bursts', async () => {
     motion(false)
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
-    // Every frame may add one. A real page waits a random number of frames between them.
+    // Every attack is part of a burst, with the shortest gap of three frames.
     vi.spyOn(Math, 'random').mockReturnValue(0)
     served = { ...attacks, probes: 30, series: [10, 10, 10] }
     const fixture = await mount()
@@ -113,11 +111,31 @@ describe('App', () => {
       fixture.detectChanges()
       return el.querySelector('.figures .main dd')?.textContent
     }
-    // A tenth of 30 is held back, so the sweep ends 3 short.
-    expect(count(3)).toBe('27')
+    // A tenth of 30 is held back, so the page opens 3 short.
+    expect(count(0)).toBe('27')
     expect(count(1)).toBe('28')
-    expect(count(2)).toBe('30')
-    expect(count(5)).toBe('30')
+    expect(count(2)).toBe('28')
+    expect(count(1)).toBe('29')
+    expect(count(3)).toBe('30')
+    expect(count(9)).toBe('30')
+  })
+
+  it('pauses between bursts', async () => {
+    motion(false)
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    // No attack is part of a burst, so each one waits out a quiet gap of about 400 frames.
+    vi.spyOn(Math, 'random').mockReturnValue(0.99)
+    served = { ...attacks, probes: 30, series: [10, 10, 10] }
+    const fixture = await mount()
+    const el = fixture.nativeElement as HTMLElement
+    const count = (frames: number) => {
+      vi.advanceTimersByTime(frames * 35)
+      fixture.detectChanges()
+      return el.querySelector('.figures .main dd')?.textContent
+    }
+    expect(count(1)).toBe('28')
+    expect(count(300)).toBe('28')
+    expect(count(100)).toBe('29')
   })
 
   it('says what they wanted in plain words, and names the busiest cities', async () => {
@@ -189,13 +207,7 @@ describe('App', () => {
       [...el.querySelectorAll('article')]
         .find((a) => a.querySelector('h2')?.textContent === 'Biggest jerks.')
         ?.querySelector('li b')?.textContent
-    // The rows climb with the sweep and add up to "reached" on every frame of it.
-    for (let frame = 0; frame < 3; frame++) {
-      const now = sums()
-      expect(now.rows).toBe(now.reached)
-      vi.advanceTimersByTime(35)
-    }
-    // The sweep ends. The newest attack is Boston's, so Boston still waits for it.
+    // The newest attack is held back. It is Boston's, so Boston waits for it too.
     expect(sums()).toEqual({ reached: 7, rows: 7 })
     expect(boston()).toBe('8')
     // It arrives, and every number that counts it ticks together.
@@ -243,7 +255,7 @@ describe('App', () => {
         edge: Number(el.querySelector('.edge-note')?.textContent?.replace(/\D/g, '')),
       }
     }
-    // Through the sweep and the one held-back attack after it, every frame adds up.
+    // Through the one held-back attack, every frame adds up.
     for (let frame = 0; frame < 5; frame++) {
       const now = read()
       expect(now.card).toBe(now.reached)

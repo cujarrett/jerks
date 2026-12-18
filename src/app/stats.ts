@@ -23,6 +23,9 @@ export interface AttackStats {
   // Requests by the wall that answered them. The walls are fixed words.
   // Missing from an API that has not been updated yet.
   walls?: { wall: string; count: number }[]
+  // The 30-day total as it stood each day, oldest first. `at` is in seconds.
+  // Missing from an API that has not been updated yet.
+  rolling?: { at: number; total: number }[]
 }
 
 // The numbers and when the API read them from their source, in milliseconds.
