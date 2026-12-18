@@ -157,6 +157,9 @@ export class App {
       })
   })
 
+  // A past day picked on the line under the big number, which then shows that day's 30-day total.
+  protected readonly picked = signal<{ label: string; total: number } | null>(null)
+
   // The dot under the pointer, and where on the screen its label goes.
   protected readonly hovered = signal<{ name: string; left: number; top: number } | null>(null)
 

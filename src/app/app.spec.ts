@@ -54,6 +54,7 @@ describe('App', () => {
     const el = (await mount()).nativeElement as HTMLElement
     expect(el.querySelector('.figures .main dd')?.textContent).toBe('12')
     const caption = el.querySelector('.figures .main dt')
+    caption?.querySelector('.reserve')?.remove()
     expect(caption?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
       'attacks on my homelab in the last 30 days',
     )

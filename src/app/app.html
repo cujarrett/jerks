@@ -7,7 +7,9 @@
       <dl class="figures">
         @let d = data();
         <div class="main">
-          <dd>{{ d ? (count() | number) : '–' }}</dd>
+          @let past = picked();
+          <dd>{{ past ? (past.total | number) : d ? (count() | number) : '–' }}</dd>
+          <!-- The words for a past day share one cell with a hidden widest case, so the column never moves. -->
           <dt>
             attacks on my
             <a
@@ -16,10 +18,13 @@
               rel="noopener noreferrer"
               >homelab</a
             >
-            in the last 30 days
+            &ngsp;<span class="when">
+              <span>{{ past ? 'in the 30 days to ' + past.label : 'in the last 30 days' }}</span>
+              <span class="reserve" aria-hidden="true">in the 30 days to Nov 30</span>
+            </span>
           </dt>
           @if (d?.rolling; as rolling) {
-            <app-daily [rolling]="rolling" />
+            <app-daily [rolling]="rolling" (picked)="picked.set($event)" />
           }
         </div>
       </dl>

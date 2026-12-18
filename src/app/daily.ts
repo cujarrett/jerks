@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, input, signal } from '@angular/core'
+import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core'
 
 // The drawing's own units. It stretches to the caption's width.
 const W = 300
@@ -7,12 +7,13 @@ const DAYS = 30
 
 // The 30-day total as it stood each day, drawn small under the big number.
 // The line fills from the right. Days with no history yet are a dotted track.
+// Pointing at a day hands it up, and the big number shows that day's total.
 @Component({
   selector: 'app-daily',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (points().length) {
-      <div class="plot" (pointerleave)="hover.set(null)">
+      <div class="plot" (pointerleave)="pick(null)">
         <svg
           [attr.viewBox]="viewBox"
           preserveAspectRatio="none"
@@ -25,14 +26,8 @@ const DAYS = 30
           }
           <path class="line" [attr.d]="line()" />
         </svg>
-        @if (focus(); as f) {
-          <i class="mark" aria-hidden="true" [style.left.%]="f.left" [style.top.%]="f.top"></i>
-          <div class="tip" aria-hidden="true" [style.left.%]="f.left" [style.--at]="f.left / 100">
-            <b>{{ f.label }}</b> <span>{{ f.total }} in 30 days</span>
-          </div>
-        } @else {
-          <i class="mark" aria-hidden="true" [style.left.%]="100" [style.top.%]="last().top"></i>
-        }
+        @let f = focus() ?? last();
+        <i class="mark" aria-hidden="true" [style.left.%]="f.left" [style.top.%]="f.top"></i>
       </div>
       <div class="ends" aria-hidden="true">
         <span>{{
@@ -82,23 +77,6 @@ const DAYS = 30
       transform: translate(-50%, -50%);
       pointer-events: none;
     }
-    /* Slides from left-aligned at the first day to right-aligned at today, so it stays on screen. */
-    .tip {
-      position: absolute;
-      top: -10px;
-      padding: 6px 10px;
-      border: 1px solid var(--line);
-      border-radius: 10px;
-      background: rgba(29, 29, 31, 0.92);
-      transform: translate(calc(var(--at, 0.5) * -100%), -100%);
-      white-space: nowrap;
-      pointer-events: none;
-      font-size: 12px;
-      font-variant-numeric: tabular-nums;
-    }
-    .tip span {
-      color: var(--ink-2);
-    }
     .ends {
       display: flex;
       justify-content: space-between;
@@ -115,7 +93,9 @@ export class Daily {
   protected readonly h = H
   protected readonly days = DAYS
   protected readonly viewBox = `0 0 ${W} ${H}`
-  protected readonly hover = signal<number | null>(null)
+  // The day under the pointer, or null to show the live count.
+  readonly picked = output<{ label: string; total: number } | null>()
+  private readonly hover = signal<number | null>(null)
 
   // The newest 30 days, each placed from the right so today always sits at the end.
   // The scale hugs the line, so a change of a few hundred still shows.
@@ -132,7 +112,7 @@ export class Daily {
         y,
         left: (x / W) * 100,
         top: (y / H) * 100,
-        total: d.total.toLocaleString('en-US'),
+        total: d.total,
         label: new Date(d.at * 1000).toLocaleDateString('en-US', {
           month: 'short',
           day: 'numeric',
@@ -164,6 +144,13 @@ export class Daily {
     const n = this.points().length
     const box = (event.currentTarget as Element).getBoundingClientRect()
     const back = Math.round(((box.right - event.clientX) / box.width) * (DAYS - 1))
-    this.hover.set(Math.max(0, Math.min(n - 1, n - 1 - back)))
+    this.pick(Math.max(0, Math.min(n - 1, n - 1 - back)))
+  }
+
+  protected pick(i: number | null) {
+    if (i === this.hover()) return
+    this.hover.set(i)
+    const day = i === null ? null : this.points()[i]
+    this.picked.emit(day ? { label: day.label, total: day.total } : null)
   }
 }

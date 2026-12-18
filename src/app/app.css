@@ -63,6 +63,18 @@ h1 {
   white-space: nowrap;
 }
 
+.when {
+  display: inline-grid;
+}
+
+.when > span {
+  grid-area: 1 / 1;
+}
+
+.reserve {
+  visibility: hidden;
+}
+
 /* The narrowest phones have no room for it on one line. */
 @media (max-width: 380px) {
   .figures .main dt {
