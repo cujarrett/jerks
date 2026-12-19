@@ -86,9 +86,8 @@ export class App {
   protected readonly source = ['US sources only']
   protected readonly land = LAND_PATH
   protected readonly borders = BORDERS_PATH
-  // The mark is drawn in a 64 unit box, then shrunk and centred on the spot.
-  protected readonly home =
-    HOME && `translate(${HOME.x.toFixed(1)} ${HOME.y.toFixed(1)}) scale(0.35) translate(-32 -32)`
+  // The pin's tip is drawn at 0,0, so it lands on the spot.
+  protected readonly home = HOME && `translate(${HOME.x.toFixed(1)} ${HOME.y.toFixed(1)})`
 
   private readonly buckets = computed(() => this.data()?.timestamps.length ?? 0)
 

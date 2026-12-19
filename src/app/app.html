@@ -71,10 +71,13 @@
             (pointerenter)="point(homeName, $event)"
             (pointerleave)="hovered.set(null)"
           >
-            <path
-              class="heart"
-              d="M32 47C20 39 15.5 32 15.5 26.5C15.5 21.5 19.5 18 24 18C27.5 18 30.5 20 32 23C33.5 20 36.5 18 40 18C44.5 18 48.5 21.5 48.5 26.5C48.5 32 44 39 32 47Z"
-            />
+            <!-- A teardrop pin with its name to the right, split over two lines. -->
+            <path class="pin" d="M0 0C-3 -7 -9 -11 -9 -17A9 9 0 1 1 9 -17C9 -11 3 -7 0 0Z" />
+            <circle class="pin-hole" cy="-17" r="3.2" />
+            <text class="label" x="13" y="-12">
+              <tspan>Matt's</tspan>
+              <tspan x="13" dy="14">Homelab</tspan>
+            </text>
           </a>
         }
       </svg>

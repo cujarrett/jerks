@@ -108,13 +108,13 @@ h1 {
 }
 
 .land {
-  fill: #1c1c1e;
+  fill: #2c2c2e;
 }
 
 /* Non-scaling keeps state lines a hairline at any map size. */
 .borders {
   fill: none;
-  stroke: rgba(255, 255, 255, 0.07);
+  stroke: rgba(255, 255, 255, 0.14);
   stroke-width: 1;
   vector-effect: non-scaling-stroke;
 }
@@ -155,8 +155,24 @@ h1 {
 }
 
 /* Where the homelab sits. Green like the live dot, so it stands apart from the red attack dots. */
-.home .heart {
+.home .pin {
   fill: var(--good);
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.6));
+}
+
+.home .pin-hole {
+  fill: #0b5d23;
+}
+
+/* A dark halo keeps the name readable over borders and dots. */
+.home .label {
+  font-size: 13px;
+  font-weight: 600;
+  fill: var(--good);
+  stroke: var(--color-bg);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+  paint-order: stroke;
 }
 
 /* Sits just above the dot it describes. Fixed, because its place comes from the dot's box on screen. */
