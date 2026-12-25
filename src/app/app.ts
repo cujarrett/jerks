@@ -17,21 +17,25 @@ import { BORDERS_PATH, LAND_PATH, MAP_HEIGHT, MAP_WIDTH, project } from './us-ma
 
 // One frame of the live feed.
 const FRAME_MS = 35
-// A ping's ring fades in about a second, then its element goes.
-const PING_FRAMES = 32
+// A ping's heat cools in 6 seconds, then its elements go.
+const PING_FRAMES = Math.ceil(6000 / FRAME_MS)
 // homelab-stats rebuilds its answer every five minutes.
 const REFRESH_MS = 5 * 60_000
-// The count holds back its last attacks and adds them one at a time, like a live feed.
-// Each one flashes its city, so the map moves only when the number does.
-// HELD_BACK: at most this many, and never more than a tenth of the total.
-const HELD_BACK = 100
-// Scanners fire in bursts, so the feed does too.
+// The page opens on most of the count, and the newest attacks land after it.
+// Once the count settles, each one flashes its city.
+// HELD_BACK: the share of the count that lands after the page opens.
+// TAIL: the share of those that trickle in one at a time, like a live feed.
+// SETTLE: the share of the rest that lands each frame. The count slows to a stop in 2 to 3 seconds.
+const HELD_BACK = 0.05
+const TAIL = 0.2
+const SETTLE = 0.08
+// Scanners fire in bursts, so the trickle does too.
 // BURST: the chance the next attack follows at once, from the same city when it has one queued.
-// QUICK_FRAMES: the gap inside a burst, about 100 to 280 ms.
-// QUIET_FRAMES: the average pause between bursts, about 3 seconds.
+// QUICK_FRAMES: the gap inside a burst, about 300 to 700 ms.
+// QUIET_FRAMES: the longest pause between bursts, about 4 seconds.
 const BURST = 0.6
-const QUICK_FRAMES = [3, 8]
-const QUIET_FRAMES = 86
+const QUICK_FRAMES = [8, 20]
+const QUIET_FRAMES = 114
 // Dots fade in one by one over this long when the page opens.
 const ENTRANCE_MS = 1600
 
@@ -78,7 +82,7 @@ export class App {
   protected readonly data = signal<AttackStats | null>(null)
   protected readonly failed = signal(false)
   protected readonly updatedAt = signal<number | null>(null)
-  // One flash and one ring for each attack that arrives.
+  // One flash and one patch of heat for each attack that arrives.
   protected readonly pings = signal<Ping[]>([])
 
   protected readonly viewBox = `0 0 ${MAP_WIDTH} ${MAP_HEIGHT}`
@@ -86,7 +90,7 @@ export class App {
   protected readonly source = ['US sources only']
   protected readonly land = LAND_PATH
   protected readonly borders = BORDERS_PATH
-  // The pin's tip is drawn at 0,0, so it lands on the spot.
+  // The homelab's dot is centred on 0,0, so it lands on the spot.
   protected readonly home = HOME && `translate(${HOME.x.toFixed(1)} ${HOME.y.toFixed(1)})`
 
   private readonly buckets = computed(() => this.data()?.timestamps.length ?? 0)
@@ -163,11 +167,8 @@ export class App {
   protected readonly hovered = signal<{ name: string; left: number; top: number } | null>(null)
 
   // The label reads the dot's live numbers, so it keeps up while the count moves.
-  protected readonly homeName = "Matt's Homelab"
-
   protected readonly tip = computed(() => {
     const h = this.hovered()
-    if (h?.name === this.homeName) return { ...h, detail: '' }
     const dot = h && this.dots().find((d) => d.name === h.name)
     return h && dot ? { ...h, detail: dot.detail } : null
   })
@@ -301,6 +302,8 @@ export class App {
   // Frames until the next attack arrives, and the city of the last one, for bursts.
   private wait = 0
   private lastCity = ''
+  // How many attacks trickle in once the count has settled.
+  private tail = 0
   // The cities of the attacks still owed, in the order they will arrive.
   // Shorter than `owed` when some attacks had no location.
   private readonly queue = signal<Point[]>([])
@@ -315,7 +318,8 @@ export class App {
       // The real count at once, with nothing moving.
       if (win?.matchMedia('(prefers-reduced-motion: reduce)').matches) return
       const total = this.data()?.probes ?? 0
-      this.owed.set(Math.min(HELD_BACK, Math.floor(total / 10)))
+      this.owed.set(Math.ceil(total * HELD_BACK))
+      this.tail = Math.ceil(this.owed() * TAIL)
       this.queue.set(this.newest(this.owed()))
       this.timer = setInterval(() => this.step(), FRAME_MS)
     })
@@ -326,9 +330,11 @@ export class App {
     if (this.buckets() === 0 || this.document.visibilityState !== 'visible') return
     const now = ++this.frame
     const born: Ping[] = []
-    if (this.owed() > 0 && --this.wait <= 0) {
+    // The map holds still while the count settles, so each flash after it stands out.
+    const settled = this.owed() <= this.tail
+    for (let due = this.due(); due > 0; due--) {
       const at = this.arrive()
-      if (at) born.push({ id: this.nextId++, ...at, heat: 0.85, born: now })
+      if (at && settled) born.push({ id: this.nextId++, ...at, heat: 0.85, born: now })
     }
     // A page left open stays live.
     if (Date.now() - this.fetched >= REFRESH_MS) this.load()
@@ -338,13 +344,21 @@ export class App {
     })
   }
 
+  // How many attacks land on this frame.
+  private due(): number {
+    const fast = this.owed() - this.tail
+    if (fast > 0) return Math.ceil(fast * SETTLE)
+    return this.owed() > 0 && --this.wait <= 0 ? 1 : 0
+  }
+
   // One attack lands. Inside a burst it comes from the last city when that city has one queued.
+  // Bursts wait until the count has settled.
   private arrive(): Point | undefined {
-    const burst = Math.random() < BURST
+    const burst = this.owed() <= this.tail && Math.random() < BURST
     const [lo, hi] = QUICK_FRAMES
     this.wait = burst
       ? lo + Math.floor(Math.random() * (hi - lo + 1))
-      : Math.ceil(-Math.log(1 - Math.random()) * QUIET_FRAMES)
+      : Math.ceil(Math.random() * QUIET_FRAMES)
     this.owed.update((count) => count - 1)
     const queue = this.queue()
     const same = burst ? queue.findIndex((p) => p.name === this.lastCity) : -1
@@ -380,8 +394,9 @@ export class App {
       this.data.set(data)
       this.updatedAt.set(at)
       this.failed.set(false)
-      // Attacks that arrived since the last fetch trickle in too. The count never jumps up.
-      this.owed.set(Math.min(HELD_BACK, Math.max(0, data.probes - shownBefore)))
+      // Attacks that arrived since the last fetch trickle in too.
+      const most = Math.max(this.tail, this.owed())
+      this.owed.set(Math.min(most, Math.max(0, data.probes - shownBefore)))
       if (first) return
       const arrived = this.placed().flatMap((p) => {
         const more = p.total - (totalsBefore.get(p.name) ?? 0)
@@ -395,7 +410,8 @@ export class App {
             })
           : []
       })
-      this.queue.set(shuffle(arrived).slice(0, this.owed()))
+      // They land after any attack still queued from before.
+      this.queue.update((queued) => [...queued, ...shuffle(arrived)].slice(0, this.owed()))
     } catch {
       this.failed.set(true)
     }

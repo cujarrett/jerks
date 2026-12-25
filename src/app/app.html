@@ -34,6 +34,17 @@
       <svg class="map" [attr.viewBox]="viewBox" role="img" [attr.aria-label]="summary()">
         <path class="land" [attr.d]="land" />
         <path class="borders" [attr.d]="borders" />
+        <!-- The heat each attack leaves behind, under the dots. A busy city builds it up. -->
+        <defs>
+          <radialGradient id="heat">
+            <stop class="hot" offset="0" />
+            <stop class="warm" offset="0.45" />
+            <stop class="cool" offset="1" />
+          </radialGradient>
+        </defs>
+        @for (p of pings(); track p.id) {
+          <circle class="heat" r="70" fill="url(#heat)" [attr.cx]="p.x" [attr.cy]="p.y" />
+        }
         <g class="dots">
           @for (d of dots(); track d.name) {
             <circle
@@ -57,7 +68,6 @@
             [attr.r]="p.r"
             [style.--heat]="p.heat"
           />
-          <circle class="ring" [attr.cx]="p.x" [attr.cy]="p.y" [attr.r]="p.r" />
         }
         <!-- Drawn last, so no dot or flash covers it. -->
         @if (home) {
@@ -66,18 +76,14 @@
             href="https://blog.mattjarrett.dev/homelab/"
             target="_blank"
             rel="noopener noreferrer"
-            [attr.aria-label]="homeName"
+            aria-label="Matt's Homelab"
             [attr.transform]="home"
-            (pointerenter)="point(homeName, $event)"
-            (pointerleave)="hovered.set(null)"
           >
-            <!-- A teardrop pin with its name to the right, split over two lines. -->
-            <path class="pin" d="M0 0C-3 -7 -9 -11 -9 -17A9 9 0 1 1 9 -17C9 -11 3 -7 0 0Z" />
-            <circle class="pin-hole" cy="-17" r="3.2" />
-            <text class="label" x="13" y="-12">
-              <tspan>Matt's</tspan>
-              <tspan x="13" dy="14">Homelab</tspan>
-            </text>
+            <!-- A plain location dot with its name beside it. -->
+            <circle class="target" r="18" />
+            <circle class="signal" r="5" />
+            <circle class="core" r="3" />
+            <text class="label" x="11" y="4">Matt's Homelab</text>
           </a>
         }
       </svg>
@@ -86,9 +92,7 @@
       @if (tip(); as t) {
         <div class="tip" aria-hidden="true" [style.left.px]="t.left" [style.top.px]="t.top">
           <b>{{ t.name }}</b>
-          @if (t.detail) {
-            <span>{{ t.detail }}</span>
-          }
+          <span>{{ t.detail }}</span>
         </div>
       }
 

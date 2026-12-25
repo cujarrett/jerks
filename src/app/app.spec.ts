@@ -67,7 +67,7 @@ describe('App', () => {
       'Boston, MA: 9 attacks · 75% of all · last on Jul 3',
       'Dallas, TX: 2 attacks · 17% of all · last on Jul 1',
     ])
-    expect(el.querySelectorAll('circle.ring').length).toBe(0)
+    expect(el.querySelectorAll('circle.flash').length).toBe(0)
     expect(el.querySelector('.map .home')?.getAttribute('aria-label')).toBe("Matt's Homelab")
     expect(el.querySelector('.map .home')?.getAttribute('href')).toBe(
       'https://blog.mattjarrett.dev/homelab/',
@@ -88,55 +88,67 @@ describe('App', () => {
         count: el.querySelector('.figures .main dd')?.textContent,
         dots: el.querySelectorAll('.dots circle').length,
         day: el.querySelector('.day')?.textContent,
-        rings: el.querySelectorAll('circle.ring').length,
+        flashes: el.querySelectorAll('circle.flash').length,
       }
     }
     // Every dot is there from the start. One of the 12 is held back.
-    expect(after(0)).toEqual({ count: '11', dots: 2, day: 'Jul 1 to Jul 3', rings: 0 })
+    expect(after(0)).toEqual({ count: '11', dots: 2, day: 'Jul 1 to Jul 3', flashes: 0 })
     // It arrives, and only its city flashes.
-    expect(after(1)).toEqual({ count: '12', dots: 2, day: 'Jul 1 to Jul 3', rings: 1 })
-    // Nothing is owed now, so the map goes still once the last rings fade.
-    expect(after(40)).toEqual({ count: '12', dots: 2, day: 'Jul 1 to Jul 3', rings: 0 })
+    expect(after(1)).toEqual({ count: '12', dots: 2, day: 'Jul 1 to Jul 3', flashes: 1 })
+    // Nothing is owed now, so the map goes still once the last heat fades.
+    expect(after(180)).toEqual({ count: '12', dots: 2, day: 'Jul 1 to Jul 3', flashes: 0 })
   })
 
-  it('holds back the last attacks and adds them in quick bursts', async () => {
+  // 600 attacks: 30 are held back. 24 land as the page settles, then 6 trickle in.
+  async function replay(random: number) {
     motion(false)
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
-    // Every attack is part of a burst, with the shortest gap of three frames.
-    vi.spyOn(Math, 'random').mockReturnValue(0)
-    served = { ...attacks, probes: 30, series: [10, 10, 10] }
+    vi.spyOn(Math, 'random').mockReturnValue(random)
+    served = {
+      ...attacks,
+      probes: 600,
+      series: [200, 200, 200],
+      places: [{ ...attacks.places[1], hits: [[2, 200]] }],
+    }
     const fixture = await mount()
     const el = fixture.nativeElement as HTMLElement
-    const count = (frames: number) => {
-      vi.advanceTimersByTime(frames * 35)
-      fixture.detectChanges()
-      return el.querySelector('.figures .main dd')?.textContent
+    return {
+      count: (frames: number) => {
+        vi.advanceTimersByTime(frames * 35)
+        fixture.detectChanges()
+        return Number(el.querySelector('.figures .main dd')?.textContent)
+      },
+      flashes: () => el.querySelectorAll('circle.flash').length,
     }
-    // A tenth of 30 is held back, so the page opens 3 short.
-    expect(count(0)).toBe('27')
-    expect(count(1)).toBe('28')
-    expect(count(2)).toBe('28')
-    expect(count(1)).toBe('29')
-    expect(count(3)).toBe('30')
-    expect(count(9)).toBe('30')
+  }
+
+  it('opens on 95% of the count, then settles within three seconds', async () => {
+    const { count, flashes } = await replay(0)
+    expect(count(0)).toBe(570)
+    // The count climbs while the map holds still.
+    expect(count(1)).toBe(572)
+    expect(flashes()).toBe(0)
+    let frames = 1
+    while (count(1) < 594) frames++
+    expect(frames * 35).toBeLessThan(3000)
+  })
+
+  it('trickles in the last attacks in short bursts', async () => {
+    const { count } = await replay(0)
+    while (count(1) < 595);
+    // Every attack is part of a burst, with the shortest gap of eight frames.
+    expect(count(7)).toBe(595)
+    expect(count(1)).toBe(596)
+    expect(count(32)).toBe(600)
+    expect(count(20)).toBe(600)
   })
 
   it('pauses between bursts', async () => {
-    motion(false)
-    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
-    // No attack is part of a burst, so each one waits out a quiet gap of about 400 frames.
-    vi.spyOn(Math, 'random').mockReturnValue(0.99)
-    served = { ...attacks, probes: 30, series: [10, 10, 10] }
-    const fixture = await mount()
-    const el = fixture.nativeElement as HTMLElement
-    const count = (frames: number) => {
-      vi.advanceTimersByTime(frames * 35)
-      fixture.detectChanges()
-      return el.querySelector('.figures .main dd')?.textContent
-    }
-    expect(count(1)).toBe('28')
-    expect(count(300)).toBe('28')
-    expect(count(100)).toBe('29')
+    // No attack is part of a burst, so each one waits out a quiet gap of 113 frames.
+    const { count } = await replay(0.99)
+    while (count(1) < 595);
+    expect(count(112)).toBe(595)
+    expect(count(1)).toBe(596)
   })
 
   it('says what they wanted in plain words, and names the busiest cities', async () => {
@@ -313,11 +325,6 @@ describe('App', () => {
     boston.dispatchEvent(new Event('pointerleave'))
     fixture.detectChanges()
     expect(el.querySelector('.tip')).toBeNull()
-
-    el.querySelector('.map .home')?.dispatchEvent(new Event('pointerenter'))
-    fixture.detectChanges()
-    expect(el.querySelector('.tip b')?.textContent).toBe("Matt's Homelab")
-    expect(el.querySelector('.tip span')).toBeNull()
   })
 
   it("has no controls, and links the maker's name to his site", async () => {

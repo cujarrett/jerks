@@ -13,7 +13,7 @@ The numbers come from [homelab-stats](https://github.com/cujarrett/homelab-stats
 | File | Purpose |
 |------|---------|
 | `Dockerfile` | Multi-stage build: Angular CLI, then the `base-nginx` image |
-| `src/app/app.ts` | The page: the map opens on the last 30 days, then each new attack flashes its city as the count ticks up in bursts |
+| `src/app/app.ts` | The page: the map opens on the last 30 days and the count settles in 2 to 3 seconds. The newest attacks then trickle in, and each one flashes its city |
 | `src/app/us-map.ts` | Lower-48 outline and the projection that places a city on it |
 | `src/app/stats.ts` | The one call to `/api/stats/attacks` |
 | `proxy.live.json`, `proxy.local.json` | Dev-server proxies for `/api/stats/`. `npm start` uses the live one, `npm run start:local` the local one |
