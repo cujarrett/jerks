@@ -1,6 +1,6 @@
 # [https://jerks.mattjarrett.dev](https://jerks.mattjarrett.dev)
 
-Scanners ask every site on my bookshelf Kubernetes homelab for files like `/.env` and `/wp-login.php`. This page draws the last 30 days of their requests on a US map, one dot per city. The count settles in 2 to 3 seconds. The newest attacks then trickle in, and each one leaves heat around its city that slowly cools.
+Scanners ask every site on my Kubernetes homelab for files like `/.env` and `/wp-login.php`. This page draws the last 30 days of their requests on a US map, one dot per city. The count settles in 2 to 3 seconds. The newest attacks then trickle in, and each one leaves heat around its city that slowly cools.
 
 The numbers come from [homelab-stats](https://github.com/cujarrett/homelab-stats), which reads the Traefik access logs. Only US requests are kept, and a source is reported as a city.
 
